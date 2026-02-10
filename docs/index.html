@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Neon Heart — Hand World (Draw / Grab / Break / Fade)</title>
+
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/"
+        }
+      }
+    </script>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+    <style>
+      *{margin:0;padding:0;box-sizing:border-box}
+      body{overflow:hidden;background:#000;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;color:#fff;transition:background 1.5s ease}
+      #container{position:fixed;inset:0;overflow:hidden}
+      .glow{position:fixed;inset:0;pointer-events:none;mix-blend-mode:screen;opacity:.75;transition:background 1.5s ease}
+      body.theme-molten{background:linear-gradient(180deg,#000 0%,#100500 50%,#1f0a00 100%)}
+      body.theme-molten .glow{background:radial-gradient(circle at 50% 50%,rgba(255,100,0,.05) 0%,rgba(200,50,0,.05) 50%,transparent 65%)}
+      body.theme-molten #controls{background:rgba(50,20,10,.3);border-color:rgba(255,120,50,.4)}
+      body.theme-molten .theme-btn.active,body.theme-molten .action-btn.active,body.theme-molten .mini-btn.active{background:rgba(255,100,0,.5);border-color:rgba(255,100,0,.7)}
+      body.theme-molten .toggle-slider{background:rgba(180,80,40,.4)}
+      body.theme-molten input:checked+.toggle-slider{background-color:rgba(255,100,0,.6)}
+      body.theme-molten .toggle-slider:before{box-shadow:0 0 8px rgba(255,150,50,.8)}
+
+      body.theme-cosmic{background:linear-gradient(180deg,#000 0%,#050010 50%,#0a001f 100%)}
+      body.theme-cosmic .glow{background:radial-gradient(circle at 50% 50%,rgba(147,112,219,.05) 0%,rgba(75,0,130,.05) 50%,transparent 65%)}
+      body.theme-cosmic #controls{background:rgba(40,20,60,.3);border-color:rgba(147,112,219,.4)}
+      body.theme-cosmic .theme-btn.active,body.theme-cosmic .action-btn.active,body.theme-cosmic .mini-btn.active{background:rgba(147,112,219,.5);border-color:rgba(147,112,219,.7)}
+      body.theme-cosmic .toggle-slider{background:rgba(147,112,219,.4)}
+      body.theme-cosmic input:checked+.toggle-slider{background-color:rgba(147,112,219,.6)}
+      body.theme-cosmic .toggle-slider:before{box-shadow:0 0 8px rgba(170,130,230,.8)}
+
+      body.theme-emerald{background:linear-gradient(180deg,#000 0%,#001005 50%,#001f0a 100%)}
+      body.theme-emerald .glow{background:radial-gradient(circle at 50% 50%,rgba(0,255,127,.05) 0%,rgba(46,139,87,.05) 50%,transparent 65%)}
+      body.theme-emerald #controls{background:rgba(20,60,40,.3);border-color:rgba(60,179,113,.4)}
+      body.theme-emerald .theme-btn.active,body.theme-emerald .action-btn.active,body.theme-emerald .mini-btn.active{background:rgba(60,179,113,.5);border-color:rgba(60,179,113,.7)}
+      body.theme-emerald .toggle-slider{background:rgba(60,179,113,.4)}
+      body.theme-emerald input:checked+.toggle-slider{background-color:rgba(60,179,113,.6)}
+      body.theme-emerald .toggle-slider:before{box-shadow:0 0 8px rgba(100,200,150,.8)}
+
+      #controls{
+        position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+        display:flex;flex-direction:row;align-items:center;gap:16px;z-index:100;
+        border:1px solid;border-radius:16px;padding:10px 16px;
+        backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+        box-shadow:0 4px 30px rgba(0,0,0,.2);
+        transition:background 1.5s ease,border-color 1.5s ease;
+        user-select:none
+      }
+      #theme-selector,#action-selector,#extra-selector{display:flex;gap:10px;align-items:center}
+      .separator{width:1px;height:24px;background-color:rgba(255,255,255,.2)}
+      .theme-btn,.action-btn,.mini-btn{
+        padding:6px 14px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);
+        color:rgba(255,255,255,.82);border-radius:12px;cursor:pointer;transition:.25s;
+        font-size:13px;font-weight:300;white-space:nowrap
+      }
+      .mini-btn{padding:6px 10px}
+      .theme-btn:hover,.action-btn:hover,.mini-btn:hover{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.4)}
+      .theme-btn.active,.action-btn.active,.mini-btn.active{color:#fff;font-weight:500}
+      .toggle-option{display:flex;align-items:center;gap:10px}
+      .toggle-option label[for]{cursor:pointer;font-size:13px;font-weight:300;color:rgba(255,255,255,.92)}
+      .toggle-switch{position:relative;display:inline-block;width:46px;height:24px}
+      .toggle-switch input{opacity:0;width:0;height:0}
+      .toggle-slider{position:absolute;cursor:pointer;inset:0;transition:.3s;border-radius:24px}
+      .toggle-slider:before{position:absolute;content:'';height:18px;width:18px;left:3px;bottom:3px;background:#fff;transition:.3s;border-radius:50%}
+      input:checked+.toggle-slider:before{transform:translateX(22px)}
+
+      #hud{position:fixed;top:14px;left:14px;z-index:120;display:flex;flex-direction:column;gap:10px;pointer-events:none}
+      .hud-card{
+        width:min(420px,calc(100vw - 28px));
+        border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.34);
+        border-radius:14px;padding:10px 12px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+        box-shadow:0 12px 40px rgba(0,0,0,.35)
+      }
+      .hud-title{font-size:12px;opacity:.92;margin-bottom:6px}
+      .hud-line{font-size:12px;opacity:.86;line-height:1.35}
+      .hud-line.on{opacity:1;filter:drop-shadow(0 0 10px rgba(255,255,255,.18))}
+      .kbd{display:inline-block;padding:2px 6px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);font-size:11px;opacity:.95}
+      #debug{display:none;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;white-space:pre}
+
+      #draw2d{
+        position:fixed;inset:0;z-index:90;pointer-events:none;
+        mix-blend-mode:screen;opacity:.95
+      }
+
+      @media (max-width:768px){
+        #controls{flex-wrap:wrap;justify-content:center;gap:10px;padding:10px;width:auto;bottom:15px}
+        .separator{display:none}
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="container"></div>
+    <div class="glow"></div>
+    <canvas id="draw2d"></canvas>
+
+    <div id="hud">
+      <div class="hud-card" id="hints">
+        <div class="hud-title">Hand World (Draw / Grab / Break / Fade)</div>
+        <div class="hud-line" id="h-rotate">✋ Move hand → rotate + parallax</div>
+        <div class="hud-line" id="h-zoom">↔ Near / far → zoom</div>
+        <div class="hud-line" id="h-pinch">🤏 Pinch → pulse + grab</div>
+        <div class="hud-line" id="h-draw">🖊️ Draw (hand from bottom + pinch) → shape saved</div>
+        <div class="hud-line" id="h-fist">✊ Fist → explode + freeze (release → shockwave)</div>
+        <div class="hud-line" id="h-peace">✌️ Peace → swirl mode</div>
+        <div class="hud-line" id="h-two">👥 Two hands → split / merge</div>
+        <div class="hud-line" id="h-fade">🫥 Unused shapes → fade out</div>
+      </div>
+      <div class="hud-card" id="debug"></div>
+    </div>
+
+    <div id="controls"></div>
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+      import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+      import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+      import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+      let scene, camera, renderer, composer, controls;
+      let particlesA, particlesB;
+      let time = 0;
+
+      let isAnimationEnabled = true;
+      let currentTheme = 'molten';
+      let morphTarget = 0;
+      let morphProgress = 0;
+      const particleCount = 10000;
+
+      let liveThemeEnabled = true;
+      let debugEnabled = false;
+      let showHints = true;
+      let extraShapeMode = 0;
+
+      let lastHandSeenMS = performance.now();
+      const IDLE_AFTER_MS = 3200;
+
+      let videoEl, hands, mpCamera;
+      let handActive = false;
+      let handCount = 0;
+      let twoHands = false;
+
+      let targetRotX = 0, targetRotY = 0, targetZoom = 90;
+      let targetParallaxX = 0, targetParallaxY = 0;
+      let parallaxX = 0, parallaxY = 0;
+      let prevPalmSize = null;
+
+      let prevIndexX = null, prevIndexY = null;
+      let handEnergy = 0, energyTarget = 0;
+
+      let pinch = 0, pinchTarget = 0;
+      let pulsePhase = 0;
+
+      let swirlTarget = 0, swirlAmount = 0;
+
+      let freezeTarget = 0, freezeAmount = 0;
+      let lastFist = false;
+      let frozenTime = 0;
+
+      let shock = 0, shockVel = 0;
+
+      let handSeparation = 0;
+      let secondHeartAlpha = 0;
+      let secondHeartOffset = new THREE.Vector3();
+
+      const themes = {
+        molten: {
+          name: 'Molten',
+          colors: [
+            new THREE.Color(0xff4800),
+            new THREE.Color(0xff8c00),
+            new THREE.Color(0xd73a00),
+            new THREE.Color(0x3d1005),
+            new THREE.Color(0xffc600)
+          ],
+          bloom: { strength: 0.35, radius: 0.45, threshold: 0.7 }
+        },
+        cosmic: {
+          name: 'Cosmic',
+          colors: [
+            new THREE.Color(0x6a0dad),
+            new THREE.Color(0x9370db),
+            new THREE.Color(0x4b0082),
+            new THREE.Color(0x8a2be2),
+            new THREE.Color(0xdda0dd)
+          ],
+          bloom: { strength: 0.4, radius: 0.5, threshold: 0.65 }
+        },
+        emerald: {
+          name: 'Emerald',
+          colors: [
+            new THREE.Color(0x00ff7f),
+            new THREE.Color(0x3cb371),
+            new THREE.Color(0x2e8b57),
+            new THREE.Color(0x00fa9a),
+            new THREE.Color(0x98fb98)
+          ],
+          bloom: { strength: 0.3, radius: 0.6, threshold: 0.75 }
+        }
+      };
+
+      let dynamicPalette = themes[currentTheme].colors.map(c => c.clone());
+      let dynamicBloom = { ...themes[currentTheme].bloom };
+
+      const drawCanvas = document.getElementById('draw2d');
+      const dctx = drawCanvas.getContext('2d');
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      const worldPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+      const ray = new THREE.Ray();
+      const tmpV3 = new THREE.Vector3();
+      const tmpV3b = new THREE.Vector3();
+      const tmpV2 = new THREE.Vector2();
+
+      const shapes = [];
+      const debris = [];
+      let grabbed = null;
+
+      let drawing = false;
+      let drawPoints2D = [];
+      let drawPointsWorld = [];
+      let drawLastAdd = 0;
+
+      const hud = {
+        rotate: document.getElementById('h-rotate'),
+        zoom: document.getElementById('h-zoom'),
+        pinch: document.getElementById('h-pinch'),
+        draw: document.getElementById('h-draw'),
+        fist: document.getElementById('h-fist'),
+        peace: document.getElementById('h-peace'),
+        two: document.getElementById('h-two'),
+        fade: document.getElementById('h-fade')
+      };
+
+      function hudOn(el, on) { el.classList.toggle('on', !!on); }
+
+      document.addEventListener('DOMContentLoaded', init);
+
+      function init() {
+        scene = new THREE.Scene();
+
+        camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1500);
+        camera.position.z = 90;
+        targetZoom = camera.position.z;
+
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(dpr);
+        document.getElementById('container').appendChild(renderer.domElement);
+
+        composer = new EffectComposer(renderer);
+        composer.addPass(new RenderPass(scene, camera));
+        const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+        composer.addPass(bloomPass);
+        composer.addPass(new OutputPass());
+        scene.userData.bloomPass = bloomPass;
+
+        controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.04;
+        controls.rotateSpeed = 0.3;
+        controls.minDistance = 30;
+        controls.maxDistance = 300;
+        controls.enablePan = false;
+        controls.autoRotate = false;
+        controls.autoRotateSpeed = 0.12;
+        controls.enabled = false;
+
+        createUI();
+
+        particlesA = createParticleSystem(false);
+        particlesB = createParticleSystem(true);
+        particlesB.visible = false;
+
+        resize2D();
+
+        window.addEventListener('resize', () => {
+          onWindowResize();
+          resize2D();
+        });
+
+        setTheme(currentTheme);
+        initHandTracking();
+        animate();
+      }
+
+      function createUI() {
+        const controlsDiv = document.getElementById('controls');
+        controlsDiv.innerHTML = '';
+
+        const themeSelector = document.createElement('div');
+        themeSelector.id = 'theme-selector';
+        Object.keys(themes).forEach((themeKey) => {
+          const button = document.createElement('button');
+          button.className = 'theme-btn';
+          button.dataset.theme = themeKey;
+          button.textContent = themes[themeKey].name;
+          button.addEventListener('click', () => setTheme(themeKey));
+          themeSelector.appendChild(button);
+        });
+        controlsDiv.appendChild(themeSelector);
+
+        const separator1 = document.createElement('div');
+        separator1.className = 'separator';
+        controlsDiv.appendChild(separator1);
+
+        const actionSelector = document.createElement('div');
+        actionSelector.id = 'action-selector';
+
+        const morphBtn = document.createElement('button');
+        morphBtn.className = 'action-btn';
+        morphBtn.textContent = 'Morph';
+        morphBtn.addEventListener('click', () => {
+          morphBtn.classList.toggle('active');
+          morphTarget = morphTarget === 0 ? 1 : 0;
+        });
+        actionSelector.appendChild(morphBtn);
+
+        const shapeBtn = document.createElement('button');
+        shapeBtn.className = 'action-btn';
+        shapeBtn.textContent = 'Shape';
+        shapeBtn.addEventListener('click', () => {
+          extraShapeMode = (extraShapeMode + 1) % 3;
+          shapeBtn.classList.toggle('active', extraShapeMode !== 0);
+        });
+        actionSelector.appendChild(shapeBtn);
+
+        controlsDiv.appendChild(actionSelector);
+
+        const separator2 = document.createElement('div');
+        separator2.className = 'separator';
+        controlsDiv.appendChild(separator2);
+
+        controlsDiv.appendChild(makeToggle('Animate', 'animateToggle', true, (checked) => (isAnimationEnabled = checked)));
+        controlsDiv.appendChild(makeToggle('Live Theme', 'liveThemeToggle', liveThemeEnabled, (checked) => (liveThemeEnabled = checked)));
+        controlsDiv.appendChild(makeToggle('Hints', 'hintsToggle', showHints, (checked) => {
+          showHints = checked;
+          document.getElementById('hints').style.display = showHints ? 'block' : 'none';
+        }));
+        controlsDiv.appendChild(makeToggle('Debug', 'debugToggle', debugEnabled, (checked) => {
+          debugEnabled = checked;
+          document.getElementById('debug').style.display = debugEnabled ? 'block' : 'none';
+        }));
+      }
+
+      function makeToggle(labelText, id, initial, onChange) {
+        const wrap = document.createElement('div');
+        wrap.className = 'toggle-option';
+
+        const toggleLabel = document.createElement('label');
+        toggleLabel.className = 'toggle-switch';
+
+        const toggleInput = document.createElement('input');
+        toggleInput.type = 'checkbox';
+        toggleInput.id = id;
+        toggleInput.checked = initial;
+        toggleInput.addEventListener('change', (e) => onChange(e.target.checked));
+
+        const toggleSlider = document.createElement('span');
+        toggleSlider.className = 'toggle-slider';
+
+        toggleLabel.appendChild(toggleInput);
+        toggleLabel.appendChild(toggleSlider);
+
+        const text = document.createElement('label');
+        text.htmlFor = id;
+        text.textContent = labelText;
+
+        wrap.appendChild(toggleLabel);
+        wrap.appendChild(text);
+        return wrap;
+      }
+
+      function createStarPath(particleIndex, totalParticles) {
+        const numStarPoints = 5;
+        const outerRadius = 35;
+        const innerRadius = 15;
+        const scale = 1.0;
+        const zDepth = 4;
+
+        const starVertices = [];
+        for (let i = 0; i < numStarPoints; i++) {
+          let angle = (i / numStarPoints) * Math.PI * 2 - Math.PI / 2;
+          starVertices.push(new THREE.Vector2(outerRadius * Math.cos(angle), outerRadius * Math.sin(angle)));
+          angle += Math.PI / numStarPoints;
+          starVertices.push(new THREE.Vector2(innerRadius * Math.cos(angle), innerRadius * Math.sin(angle)));
+        }
+
+        const numSegments = starVertices.length;
+        const t_path = (particleIndex / totalParticles) * numSegments;
+        const segmentIndex = Math.floor(t_path) % numSegments;
+        const segmentProgress = t_path - Math.floor(t_path);
+
+        const startVertex = starVertices[segmentIndex];
+        const endVertex = starVertices[(segmentIndex + 1) % numSegments];
+
+        const x = THREE.MathUtils.lerp(startVertex.x, endVertex.x, segmentProgress);
+        const y = THREE.MathUtils.lerp(startVertex.y, endVertex.y, segmentProgress);
+        const z = Math.sin((particleIndex / totalParticles) * Math.PI * 4) * (zDepth / 2);
+
+        const jitterStrength = 0.2;
+        return new THREE.Vector3(
+          x * scale + (Math.random() - 0.5) * jitterStrength,
+          y * scale + (Math.random() - 0.5) * jitterStrength,
+          z + (Math.random() - 0.5) * jitterStrength * 0.5
+        );
+      }
+
+      function createHeartPath(particleIndex, totalParticles) {
+        const t = (particleIndex / totalParticles) * Math.PI * 2;
+        const scale = 2.2;
+
+        let x = 16 * Math.pow(Math.sin(t), 3);
+        let y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+
+        const finalX = x * scale;
+        const finalY = y * scale;
+        const z = Math.sin(t * 4) * 2;
+
+        const jitterStrength = 0.2;
+        return new THREE.Vector3(
+          finalX + (Math.random() - 0.5) * jitterStrength,
+          finalY + (Math.random() - 0.5) * jitterStrength,
+          z + (Math.random() - 0.5) * jitterStrength * 0.5
+        );
+      }
+
+      function createGalaxyPath(particleIndex, totalParticles) {
+        const t = particleIndex / totalParticles;
+        const turns = 5.0;
+        const angle = t * Math.PI * 2 * turns;
+        const radius = 3 + Math.pow(t, 0.7) * 55;
+        const arm = (particleIndex % 2 === 0) ? 1 : -1;
+        const x = Math.cos(angle) * radius + arm * Math.sin(angle) * 2.5;
+        const y = Math.sin(angle) * radius + arm * Math.cos(angle) * 2.5;
+        const z = (Math.random() - 0.5) * 6 + Math.sin(t * Math.PI * 8) * 1.2;
+        const jitter = 0.45;
+        return new THREE.Vector3(x + (Math.random() - 0.5) * jitter, y + (Math.random() - 0.5) * jitter, z);
+      }
+
+      function createDNAPath(particleIndex, totalParticles) {
+        const t = particleIndex / totalParticles;
+        const height = 70;
+        const y = (t - 0.5) * height;
+        const twist = t * Math.PI * 2 * 6;
+        const r = 16 + Math.sin(t * Math.PI * 2) * 2.5;
+        const strand = (particleIndex % 2 === 0) ? 1 : -1;
+        const x = Math.cos(twist) * r * strand;
+        const z = Math.sin(twist) * r * strand;
+        const jitter = 0.25;
+        return new THREE.Vector3(x + (Math.random() - 0.5) * jitter, y + (Math.random() - 0.5) * jitter, z + (Math.random() - 0.5) * jitter);
+      }
+
+      function createParticleSystem(isSecondary = false) {
+        const geometry = new THREE.BufferGeometry();
+
+        const positions = new Float32Array(particleCount * 3);
+        const colors = new Float32Array(particleCount * 3);
+        const sizes = new Float32Array(particleCount);
+
+        const starPositions = new Float32Array(particleCount * 3);
+        const heartPositions = new Float32Array(particleCount * 3);
+        const galaxyPositions = new Float32Array(particleCount * 3);
+        const dnaPositions = new Float32Array(particleCount * 3);
+        const disintegrationOffsets = new Float32Array(particleCount * 3);
+
+        for (let i = 0; i < particleCount; i++) {
+          const i3 = i * 3;
+          const starPos = createStarPath(i, particleCount);
+          const heartPos = createHeartPath(i, particleCount);
+          const galaxyPos = createGalaxyPath(i, particleCount);
+          const dnaPos = createDNAPath(i, particleCount);
+
+          positions[i3] = starPos.x;
+          positions[i3 + 1] = starPos.y;
+          positions[i3 + 2] = starPos.z;
+
+          starPositions[i3] = starPos.x;
+          starPositions[i3 + 1] = starPos.y;
+          starPositions[i3 + 2] = starPos.z;
+
+          heartPositions[i3] = heartPos.x;
+          heartPositions[i3 + 1] = heartPos.y;
+          heartPositions[i3 + 2] = heartPos.z;
+
+          galaxyPositions[i3] = galaxyPos.x;
+          galaxyPositions[i3 + 1] = galaxyPos.y;
+          galaxyPositions[i3 + 2] = galaxyPos.z;
+
+          dnaPositions[i3] = dnaPos.x;
+          dnaPositions[i3 + 1] = dnaPos.y;
+          dnaPositions[i3 + 2] = dnaPos.z;
+
+          const { color, size } = getAttributesForParticle(i);
+          colors[i3] = color.r;
+          colors[i3 + 1] = color.g;
+          colors[i3 + 2] = color.b;
+          sizes[i] = size;
+
+          const offsetStrength = 30 + Math.random() * 40;
+          const phi = Math.random() * Math.PI * 2;
+          const theta = Math.acos(2 * Math.random() - 1);
+
+          disintegrationOffsets[i3] = Math.sin(theta) * Math.cos(phi) * offsetStrength;
+          disintegrationOffsets[i3 + 1] = Math.sin(theta) * Math.sin(phi) * offsetStrength;
+          disintegrationOffsets[i3 + 2] = Math.cos(theta) * offsetStrength * 0.5;
+        }
+
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+        geometry.setAttribute('starPosition', new THREE.BufferAttribute(starPositions, 3));
+        geometry.setAttribute('heartPosition', new THREE.BufferAttribute(heartPositions, 3));
+        geometry.setAttribute('galaxyPosition', new THREE.BufferAttribute(galaxyPositions, 3));
+        geometry.setAttribute('dnaPosition', new THREE.BufferAttribute(dnaPositions, 3));
+        geometry.setAttribute('disintegrationOffset', new THREE.BufferAttribute(disintegrationOffsets, 3));
+
+        const texture = createParticleTexture();
+        const material = new THREE.PointsMaterial({
+          size: 2.8,
+          map: texture,
+          vertexColors: true,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          sizeAttenuation: true,
+          alphaTest: 0.01,
+          opacity: isSecondary ? 0.0 : 1.0
+        });
+
+        const points = new THREE.Points(geometry, material);
+        scene.add(points);
+        return points;
+      }
+
+      function getAttributesForParticle(i) {
+        const t = i / particleCount;
+        const palette = dynamicPalette.length ? dynamicPalette : themes[currentTheme].colors;
+        const colorProgress = (t * palette.length * 1.5 + time * 0.05) % palette.length;
+        const colorIndex1 = Math.floor(colorProgress);
+        const colorIndex2 = (colorIndex1 + 1) % palette.length;
+        const blendFactor = colorProgress - colorIndex1;
+        const color1 = palette[colorIndex1];
+        const color2 = palette[colorIndex2];
+        const baseColor = new THREE.Color().lerpColors(color1, color2, blendFactor);
+        const color = baseColor.clone().multiplyScalar(0.65 + Math.random() * 0.55);
+        const size = 0.65 + Math.random() * 0.6;
+        return { color, size };
+      }
+
+      function createParticleTexture() {
+        const canvas = document.createElement('canvas');
+        const size = 64;
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext('2d');
+
+        const centerX = size / 2;
+        const centerY = size / 2;
+        const outerRadius = size * 0.45;
+        const innerRadius = size * 0.2;
+        const numPoints = 5;
+
+        context.beginPath();
+        context.moveTo(centerX, centerY - outerRadius);
+        for (let i = 0; i < numPoints; i++) {
+          const outerAngle = (i / numPoints) * Math.PI * 2 - Math.PI / 2;
+          context.lineTo(centerX + outerRadius * Math.cos(outerAngle), centerY + outerRadius * Math.sin(outerAngle));
+          const innerAngle = outerAngle + Math.PI / numPoints;
+          context.lineTo(centerX + innerRadius * Math.cos(innerAngle), centerY + innerRadius * Math.sin(innerAngle));
+        }
+        context.closePath();
+
+        const gradient = context.createRadialGradient(centerX, centerY, 0, centerX, centerY, outerRadius);
+        gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        gradient.addColorStop(0.3, 'rgba(255, 255, 220, 0.9)');
+        gradient.addColorStop(0.6, 'rgba(255, 200, 150, 0.6)');
+        gradient.addColorStop(1, 'rgba(255, 150, 0, 0)');
+
+        context.fillStyle = gradient;
+        context.fill();
+
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.needsUpdate = true;
+        return texture;
+      }
+
+      function setTheme(themeName) {
+        if (!themes[themeName]) return;
+        currentTheme = themeName;
+
+        document.body.className = `theme-${currentTheme}`;
+        document.querySelectorAll('.theme-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.theme === themeName);
+        });
+
+        dynamicPalette = themes[currentTheme].colors.map(c => c.clone());
+        dynamicBloom = { ...themes[currentTheme].bloom };
+
+        const bloomPass = scene.userData.bloomPass;
+        if (bloomPass) {
+          bloomPass.strength = dynamicBloom.strength;
+          bloomPass.radius = dynamicBloom.radius;
+          bloomPass.threshold = dynamicBloom.threshold;
+        }
+
+        updateParticleColorsAndSizes(particlesA);
+        updateParticleColorsAndSizes(particlesB);
+      }
+
+      function updateLiveThemeBlend(handX01) {
+        const t = THREE.MathUtils.clamp(handX01, 0, 1) * 2;
+        const aKey = t < 1 ? 'molten' : 'cosmic';
+        const bKey = t < 1 ? 'cosmic' : 'emerald';
+        const f = t < 1 ? t : (t - 1);
+
+        const a = themes[aKey];
+        const b = themes[bKey];
+
+        dynamicPalette = a.colors.map((c, i) => new THREE.Color().lerpColors(c, b.colors[i % b.colors.length], f));
+        dynamicBloom = {
+          strength: THREE.MathUtils.lerp(a.bloom.strength, b.bloom.strength, f),
+          radius: THREE.MathUtils.lerp(a.bloom.radius, b.bloom.radius, f),
+          threshold: THREE.MathUtils.lerp(a.bloom.threshold, b.bloom.threshold, f)
+        };
+      }
+
+      function updateParticleColorsAndSizes(points) {
+        if (!points) return;
+        const pColors = points.geometry.attributes.color.array;
+        const pSizes = points.geometry.attributes.size.array;
+        for (let i = 0; i < particleCount; i++) {
+          const { color, size } = getAttributesForParticle(i);
+          pColors[i * 3] = color.r;
+          pColors[i * 3 + 1] = color.g;
+          pColors[i * 3 + 2] = color.b;
+          pSizes[i] = size;
+        }
+        points.geometry.attributes.color.needsUpdate = true;
+        points.geometry.attributes.size.needsUpdate = true;
+      }
+
+      function onWindowResize() {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        composer.setSize(window.innerWidth, window.innerHeight);
+      }
+
+      function resize2D() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        drawCanvas.width = Math.floor(window.innerWidth * dpr);
+        drawCanvas.height = Math.floor(window.innerHeight * dpr);
+        drawCanvas.style.width = window.innerWidth + 'px';
+        drawCanvas.style.height = window.innerHeight + 'px';
+        dctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function initHandTracking() {
+        videoEl = document.createElement('video');
+        videoEl.style.display = 'none';
+        videoEl.playsInline = true;
+        document.body.appendChild(videoEl);
+
+        hands = new Hands({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        hands.setOptions({
+          maxNumHands: 2,
+          modelComplexity: 1,
+          minDetectionConfidence: 0.7,
+          minTrackingConfidence: 0.7
+        });
+
+        hands.onResults(onHandResults);
+
+        mpCamera = new Camera(videoEl, {
+          onFrame: async () => { await hands.send({ image: videoEl }); },
+          width: 640,
+          height: 480
+        });
+
+        mpCamera.start();
+      }
+
+      function isHandFist(lm) {
+        const pairs = [[8,5],[12,9],[16,13],[20,17]];
+        let folded = 0;
+        for (const [tip, base] of pairs) if (lm[tip].y > lm[base].y) folded++;
+        return folded >= 3;
+      }
+
+      function isPeaceSign(lm) {
+        const indexExtended = lm[8].y < lm[6].y;
+        const middleExtended = lm[12].y < lm[10].y;
+        const ringFolded = lm[16].y > lm[14].y;
+        const pinkyFolded = lm[20].y > lm[18].y;
+        return indexExtended && middleExtended && ringFolded && pinkyFolded;
+      }
+
+      function computePinch(lm) {
+        const thumb = lm[4], index = lm[8];
+        const d = Math.hypot(thumb.x - index.x, thumb.y - index.y);
+        const t0 = 0.055, t1 = 0.12;
+        return THREE.MathUtils.clamp((t1 - d) / (t1 - t0), 0, 1);
+      }
+
+      function screenToWorld(x01, y01, zPlane = 0) {
+        const ndcX = x01 * 2 - 1;
+        const ndcY = -(y01 * 2 - 1);
+        const origin = camera.position.clone();
+        tmpV3.set(ndcX, ndcY, 0.5).unproject(camera);
+        const dir = tmpV3.sub(origin).normalize();
+        ray.set(origin, dir);
+        worldPlane.constant = -zPlane;
+        const hit = new THREE.Vector3();
+        const ok = ray.intersectPlane(worldPlane, hit);
+        return ok ? hit : null;
+      }
+
+      function clear2D() {
+        dctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      }
+
+      function drawStroke2D(points, alpha = 1) {
+        if (points.length < 2) return;
+        dctx.globalAlpha = alpha;
+        dctx.lineWidth = 3.0;
+        dctx.lineCap = 'round';
+        dctx.lineJoin = 'round';
+        dctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        dctx.beginPath();
+        dctx.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) dctx.lineTo(points[i].x, points[i].y);
+        dctx.stroke();
+        dctx.globalAlpha = 1;
+      }
+
+      function simplifyPath(pts, minDist = 1.5) {
+        const out = [];
+        let last = null;
+        for (const p of pts) {
+          if (!last) { out.push(p); last = p; continue; }
+          const d = Math.hypot(p.x - last.x, p.y - last.y);
+          if (d >= minDist) { out.push(p); last = p; }
+        }
+        return out;
+      }
+
+      function classifyShape(pts) {
+        if (pts.length < 10) return 'scribble';
+        const first = pts[0], last = pts[pts.length - 1];
+        const closed = Math.hypot(first.x - last.x, first.y - last.y) < 18;
+
+        let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+        let len = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+          maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
+          if (i) len += Math.hypot(p.x - pts[i-1].x, p.y - pts[i-1].y);
+        }
+        const w = maxX - minX, h = maxY - minY;
+        const aspect = w / Math.max(1e-6, h);
+
+        let area = 0;
+        if (closed) {
+          for (let i = 0; i < pts.length - 1; i++) area += (pts[i].x * pts[i+1].y - pts[i+1].x * pts[i].y);
+          area = Math.abs(area) * 0.5;
+        }
+
+        const boxArea = w * h;
+        const fill = closed ? (area / Math.max(1, boxArea)) : 0;
+        const perimeter = len;
+        const circularity = closed ? (4 * Math.PI * area / Math.max(1, perimeter * perimeter)) : 0;
+
+        let corners = 0;
+        if (pts.length >= 12) {
+          for (let i = 2; i < pts.length - 2; i++) {
+            const a = pts[i-2], b = pts[i], c = pts[i+2];
+            const abx = b.x - a.x, aby = b.y - a.y;
+            const bcx = c.x - b.x, bcy = c.y - b.y;
+            const dot = abx * bcx + aby * bcy;
+            const mag = Math.hypot(abx, aby) * Math.hypot(bcx, bcy) + 1e-6;
+            const ang = Math.acos(THREE.MathUtils.clamp(dot / mag, -1, 1));
+            if (ang < 1.05) corners++;
+          }
+        }
+
+        if (closed && circularity > 0.62 && fill > 0.45) return 'circle';
+        if (closed && corners > 18 && fill > 0.62 && aspect > 0.6 && aspect < 1.6) return 'rectangle';
+        if (closed && corners > 10 && corners < 22 && fill < 0.55) return 'triangle';
+        if (closed && fill > 0.25 && fill < 0.55 && aspect > 0.6 && aspect < 1.8) return 'loop';
+        return closed ? 'shape' : 'stroke';
+      }
+
+      function makeTextSprite(text, color = 'rgba(255,255,255,0.92)') {
+        const c = document.createElement('canvas');
+        const ctx = c.getContext('2d');
+        const pad = 18;
+        ctx.font = '600 28px ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto';
+        const m = ctx.measureText(text);
+        c.width = Math.ceil(m.width + pad * 2);
+        c.height = 64;
+        const ctx2 = c.getContext('2d');
+        ctx2.clearRect(0,0,c.width,c.height);
+        ctx2.fillStyle = 'rgba(0,0,0,0.25)';
+        ctx2.strokeStyle = 'rgba(255,255,255,0.18)';
+        ctx2.lineWidth = 2;
+        const r = 18;
+        roundRect(ctx2, 2, 2, c.width - 4, c.height - 4, r);
+        ctx2.fill();
+        ctx2.stroke();
+        ctx2.fillStyle = color;
+        ctx2.font = '600 28px ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto';
+        ctx2.textBaseline = 'middle';
+        ctx2.fillText(text, pad, c.height / 2 + 1);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.95 });
+        const spr = new THREE.Sprite(mat);
+        spr.scale.set(c.width / 10, c.height / 10, 1);
+        return spr;
+      }
+
+      function roundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      function createShapeObject(pointsWorld, label) {
+        const pts = pointsWorld.slice();
+        if (pts.length < 2) return null;
+
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const mat = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, linewidth: 1 });
+        const line = new THREE.Line(geo, mat);
+        line.frustumCulled = false;
+
+        const group = new THREE.Group();
+        group.add(line);
+
+        const spr = makeTextSprite(label.toUpperCase());
+        spr.position.set(0, 0, 3.5);
+        group.add(spr);
+
+        let cx = 0, cy = 0, cz = 0;
+        for (const p of pts) { cx += p.x; cy += p.y; cz += p.z; }
+        cx /= pts.length; cy /= pts.length; cz /= pts.length;
+
+        group.position.set(0,0,0);
+        line.position.set(-cx, -cy, -cz);
+        spr.position.set(-cx, -cy + 8, -cz + 3.5);
+
+        group.userData = {
+          kind: 'shape',
+          label,
+          created: performance.now(),
+          lastUsed: performance.now(),
+          grabbed: false,
+          grabOffset: new THREE.Vector3(),
+          vel: new THREE.Vector3(0,0,0),
+          angVel: new THREE.Vector3(0,0,0),
+          opacity: 0.92,
+          fadeStart: 3500,
+          fadeDur: 4200,
+          pointsLocal: pts.map(p => new THREE.Vector3(p.x - cx, p.y - cy, p.z - cz)),
+          centerLocal: new THREE.Vector3(0,0,0),
+          breakable: true
+        };
+
+        scene.add(group);
+        shapes.push(group);
+        return group;
+      }
+
+      function breakShape(group, impulse = 1.0) {
+        if (!group || !group.userData || !group.userData.breakable) return;
+        const ud = group.userData;
+        ud.breakable = false;
+
+        const pts = ud.pointsLocal;
+        const worldPts = pts.map(p => group.localToWorld(p.clone()));
+        const base = new THREE.BufferGeometry().setFromPoints(worldPts);
+
+        const count = worldPts.length;
+        const pos = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          pos[i*3] = worldPts[i].x;
+          pos[i*3+1] = worldPts[i].y;
+          pos[i*3+2] = worldPts[i].z;
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+
+        const m = new THREE.PointsMaterial({
+          size: 2.3,
+          transparent: true,
+          opacity: Math.max(0.2, ud.opacity),
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+
+        const ptsObj = new THREE.Points(g, m);
+        ptsObj.frustumCulled = false;
+        scene.add(ptsObj);
+
+        const vels = new Float32Array(count * 3);
+        const center = group.getWorldPosition(new THREE.Vector3());
+        for (let i = 0; i < count; i++) {
+          const p = worldPts[i];
+          const dx = p.x - center.x, dy = p.y - center.y, dz = p.z - center.z;
+          const dist = Math.sqrt(dx*dx + dy*dy + dz*dz) + 1e-6;
+          const k = (0.6 + Math.random() * 1.2) * impulse;
+          vels[i*3] = (dx / dist) * k * 1.8 + (Math.random() - 0.5) * 0.9;
+          vels[i*3+1] = (dy / dist) * k * 1.8 + (Math.random() - 0.5) * 0.9;
+          vels[i*3+2] = (dz / dist) * k * 1.2 + (Math.random() - 0.5) * 0.9;
+        }
+
+        debris.push({
+          obj: ptsObj,
+          vels,
+          born: performance.now(),
+          life: 2200 + Math.random()*900
+        });
+
+        scene.remove(group);
+        const idx = shapes.indexOf(group);
+        if (idx >= 0) shapes.splice(idx, 1);
+      }
+
+      function updateDebris(dt) {
+        for (let i = debris.length - 1; i >= 0; i--) {
+          const d = debris[i];
+          const age = performance.now() - d.born;
+          const a = 1 - age / d.life;
+          if (a <= 0) {
+            scene.remove(d.obj);
+            d.obj.geometry.dispose();
+            d.obj.material.dispose();
+            debris.splice(i, 1);
+            continue;
+          }
+          d.obj.material.opacity = Math.max(0, a);
+
+          const arr = d.obj.geometry.attributes.position.array;
+          for (let j = 0; j < arr.length; j += 3) {
+            d.vels[j+2] -= 0.0018 * dt;
+            arr[j] += d.vels[j] * dt * 0.018;
+            arr[j+1] += d.vels[j+1] * dt * 0.018;
+            arr[j+2] += d.vels[j+2] * dt * 0.018;
+            d.vels[j] *= 0.988;
+            d.vels[j+1] *= 0.988;
+            d.vels[j+2] *= 0.988;
+          }
+          d.obj.geometry.attributes.position.needsUpdate = true;
+        }
+      }
+
+      function updateShapes(dt, handWorld, pinchNow, fistNow) {
+        const now = performance.now();
+
+        if (grabbed && grabbed.userData) {
+          const g = grabbed;
+          const ud = g.userData;
+          ud.lastUsed = now;
+
+          if (pinchNow && handWorld) {
+            g.position.copy(handWorld).add(ud.grabOffset);
+            g.userData.vel.multiplyScalar(0.92);
+            g.userData.angVel.multiplyScalar(0.92);
+          } else {
+            grabbed.userData.grabbed = false;
+            grabbed = null;
+          }
+
+          if (fistNow && grabbed) breakShape(grabbed, 1.4 + handEnergy);
+        }
+
+        if (!grabbed && pinchNow && handWorld) {
+          let best = null;
+          let bestD = 1e9;
+          for (const s of shapes) {
+            const p = s.getWorldPosition(tmpV3);
+            const d = p.distanceTo(handWorld);
+            if (d < bestD) { bestD = d; best = s; }
+          }
+          if (best && bestD < 12) {
+            grabbed = best;
+            const ud = best.userData;
+            ud.grabbed = true;
+            ud.lastUsed = now;
+            ud.grabOffset.copy(best.position).sub(handWorld);
+          }
+        }
+
+        for (let i = shapes.length - 1; i >= 0; i--) {
+          const s = shapes[i];
+          const ud = s.userData;
+
+          if (!ud.grabbed) {
+            ud.vel.multiplyScalar(0.985);
+            ud.angVel.multiplyScalar(0.985);
+            s.position.addScaledVector(ud.vel, dt * 0.06);
+            s.rotation.x += ud.angVel.x * dt * 0.02;
+            s.rotation.y += ud.angVel.y * dt * 0.02;
+            s.rotation.z += ud.angVel.z * dt * 0.02;
+          }
+
+          const sinceUse = now - ud.lastUsed;
+          if (sinceUse > ud.fadeStart) {
+            const t = (sinceUse - ud.fadeStart) / ud.fadeDur;
+            ud.opacity = THREE.MathUtils.clamp(1 - t, 0, 1) * 0.92;
+          } else {
+            ud.opacity = Math.min(0.92, ud.opacity + dt * 0.00035);
+          }
+
+          const line = s.children[0];
+          const spr = s.children[1];
+          if (line && line.material) line.material.opacity = ud.opacity;
+          if (spr && spr.material) spr.material.opacity = ud.opacity * 0.9;
+
+          if (ud.opacity <= 0.02) {
+            scene.remove(s);
+            if (line) { line.geometry.dispose(); line.material.dispose(); }
+            if (spr) { spr.material.map.dispose(); spr.material.dispose(); }
+            shapes.splice(i, 1);
+          }
+        }
+      }
+
+      function animateParticles(points, isSecondary = false) {
+        if (!points || !isAnimationEnabled) return;
+
+        const positions = points.geometry.attributes.position.array;
+        const starPositions = points.geometry.attributes.starPosition.array;
+        const heartPositions = points.geometry.attributes.heartPosition.array;
+        const galaxyPositions = points.geometry.attributes.galaxyPosition.array;
+        const dnaPositions = points.geometry.attributes.dnaPosition.array;
+
+        const particleColors = points.geometry.attributes.color.array;
+        const particleSizes = points.geometry.attributes.size.array;
+        const disintegrationOffsets = points.geometry.attributes.disintegrationOffset.array;
+
+        morphProgress += (morphTarget - morphProgress) * 0.04;
+
+        pinch += (pinchTarget - pinch) * 0.16;
+        handEnergy += (energyTarget - handEnergy) * 0.10;
+
+        swirlAmount += (swirlTarget - swirlAmount) * 0.12;
+
+        freezeAmount += (freezeTarget - freezeAmount) * 0.14;
+        freezeAmount = THREE.MathUtils.clamp(freezeAmount, 0, 1);
+
+        shockVel *= 0.86;
+        shock += shockVel;
+        shock *= 0.88;
+        shock = THREE.MathUtils.clamp(shock, 0, 1);
+
+        const tStable = freezeAmount > 0.95 ? frozenTime : time;
+
+        pulsePhase += 0.10 + pinch * 0.35;
+
+        if (isSecondary) {
+          points.material.opacity += (secondHeartAlpha - points.material.opacity) * 0.12;
+          points.visible = points.material.opacity > 0.02;
+          points.position.x += (secondHeartOffset.x - points.position.x) * 0.10;
+          points.position.y += (secondHeartOffset.y - points.position.y) * 0.10;
+        } else {
+          points.material.opacity = 1.0;
+          points.position.set(0, 0, 0);
+        }
+
+        const swirlAngle = time * 0.55 * swirlAmount;
+        const swirlSin = Math.sin(time * 1.2);
+
+        const shockCenterX = 0, shockCenterY = 0;
+
+        for (let i = 0; i < particleCount; i++) {
+          const i3 = i * 3;
+
+          let homeX, homeY, homeZ;
+
+          if (extraShapeMode === 0) {
+            homeX = THREE.MathUtils.lerp(starPositions[i3], heartPositions[i3], morphProgress);
+            homeY = THREE.MathUtils.lerp(starPositions[i3 + 1], heartPositions[i3 + 1], morphProgress);
+            homeZ = THREE.MathUtils.lerp(starPositions[i3 + 2], heartPositions[i3 + 2], morphProgress);
+          } else if (extraShapeMode === 1) {
+            const mix = 0.12 + morphProgress * 0.08;
+            homeX = THREE.MathUtils.lerp(heartPositions[i3], galaxyPositions[i3], mix);
+            homeY = THREE.MathUtils.lerp(heartPositions[i3 + 1], galaxyPositions[i3 + 1], mix);
+            homeZ = THREE.MathUtils.lerp(heartPositions[i3 + 2], galaxyPositions[i3 + 2], mix);
+          } else {
+            const mix = 0.14 + morphProgress * 0.06;
+            homeX = THREE.MathUtils.lerp(heartPositions[i3], dnaPositions[i3], mix);
+            homeY = THREE.MathUtils.lerp(heartPositions[i3 + 1], dnaPositions[i3 + 1], mix);
+            homeZ = THREE.MathUtils.lerp(heartPositions[i3 + 2], dnaPositions[i3 + 2], mix);
+          }
+
+          const disintegrationCycleTime = 20.0;
+          const particleCycleOffset = (i / particleCount) * disintegrationCycleTime * 0.5;
+          const cycleProgress = ((time * 0.6 + particleCycleOffset) % disintegrationCycleTime) / disintegrationCycleTime;
+
+          let disintegrationAmount = 0;
+          const stablePhaseEnd = 0.5;
+          const disintegrateStartPhase = stablePhaseEnd;
+          const disintegrateFullPhase = stablePhaseEnd + 0.15;
+          const holdPhaseEnd = disintegrateFullPhase + 0.1;
+
+          if (cycleProgress < stablePhaseEnd) disintegrationAmount = 0;
+          else if (cycleProgress < disintegrateFullPhase) disintegrationAmount = (cycleProgress - disintegrateStartPhase) / (disintegrateFullPhase - disintegrateStartPhase);
+          else if (cycleProgress < holdPhaseEnd) disintegrationAmount = 1.0;
+          else disintegrationAmount = 1.0 - (cycleProgress - holdPhaseEnd) / (1.0 - holdPhaseEnd);
+
+          disintegrationAmount = Math.sin(disintegrationAmount * Math.PI * 0.5);
+
+          const explode = Math.max(disintegrationAmount, freezeAmount);
+
+          let sx = homeX, sy = homeY, sz = homeZ;
+
+          if (swirlAmount > 0.001) {
+            const ca = Math.cos(swirlAngle);
+            const sa = Math.sin(swirlAngle);
+            const rx = sx * ca - sy * sa;
+            const ry = sx * sa + sy * ca;
+            const radial = 1.0 + swirlSin * 0.025 * swirlAmount;
+            sx = rx * radial;
+            sy = ry * radial;
+            sz = sz + Math.sin((i / particleCount) * Math.PI * 6 + time * 2.0) * 0.6 * swirlAmount;
+          }
+
+          if (shock > 0.001) {
+            const dx = sx - shockCenterX;
+            const dy = sy - shockCenterY;
+            const dist = Math.sqrt(dx * dx + dy * dy) + 0.0001;
+            const wave = Math.sin(dist * 0.12 - shock * 6.0) * Math.exp(-dist * 0.02);
+            sx += (dx / dist) * wave * (18 * shock);
+            sy += (dy / dist) * wave * (18 * shock);
+          }
+
+          let targetX = sx, targetY = sy, targetZ = sz;
+          if (explode > 0.001) {
+            targetX = sx + disintegrationOffsets[i3] * explode;
+            targetY = sy + disintegrationOffsets[i3 + 1] * explode;
+            targetZ = sz + disintegrationOffsets[i3 + 2] * explode;
+          }
+
+          let lerpFactor = 0.085;
+          if (explode > 0.001) lerpFactor = 0.045 + explode * 0.02;
+          if (freezeAmount > 0.95) lerpFactor = 0.08;
+
+          positions[i3] += (targetX - positions[i3]) * lerpFactor;
+          positions[i3 + 1] += (targetY - positions[i3 + 1]) * lerpFactor;
+          positions[i3 + 2] += (targetZ - positions[i3 + 2]) * lerpFactor;
+
+          const { color: baseParticleColor, size: baseParticleSize } = getAttributesForParticle(i);
+
+          const pulse = (0.5 + 0.5 * Math.sin(pulsePhase + (i / particleCount) * Math.PI * 8)) * pinch;
+          const energyBoost = handEnergy * (0.25 + 0.25 * Math.sin(tStable * 3.0 + i * 0.01));
+
+          const shimmer = 0.85 + Math.sin(tStable * 7 + i * 0.5) * 0.15;
+          const shimmerMix = THREE.MathUtils.lerp(shimmer, 1.0, freezeAmount);
+
+          let brightnessFactor =
+            (0.65 + Math.sin((i / particleCount) * Math.PI * 7 + tStable * 1.3) * 0.35) *
+            (1 - explode * 0.75);
+
+          brightnessFactor *= shimmerMix;
+          brightnessFactor *= (1.0 + pulse * 0.45 + energyBoost * 0.55);
+
+          particleColors[i3] = baseParticleColor.r * brightnessFactor;
+          particleColors[i3 + 1] = baseParticleColor.g * brightnessFactor;
+          particleColors[i3 + 2] = baseParticleColor.b * brightnessFactor;
+
+          let sSize = baseParticleSize * (1 - explode * 0.9);
+          sSize *= (1.0 + pulse * 0.55);
+          sSize *= (1.0 + handEnergy * 0.18);
+
+          const sizeWobble = 0.8 + Math.sin(tStable * 5 + i * 0.3) * 0.2;
+          sSize *= THREE.MathUtils.lerp(sizeWobble, 1.0, freezeAmount);
+
+          particleSizes[i] = Math.max(0.05, sSize);
+        }
+
+        points.geometry.attributes.position.needsUpdate = true;
+        points.geometry.attributes.color.needsUpdate = true;
+        points.geometry.attributes.size.needsUpdate = true;
+      }
+
+      function onHandResults(results) {
+        const hasHands = !!(results.multiHandLandmarks && results.multiHandLandmarks.length);
+        handCount = hasHands ? results.multiHandLandmarks.length : 0;
+        twoHands = handCount >= 2;
+
+        if (!hasHands) {
+          handActive = false;
+          freezeTarget = 0;
+          pinchTarget = 0;
+          swirlTarget = 0;
+          energyTarget = 0;
+          prevPalmSize = null;
+          prevIndexX = prevIndexY = null;
+          drawing = false;
+          drawPoints2D = [];
+          drawPointsWorld = [];
+          return;
+        }
+
+        handActive = true;
+        lastHandSeenMS = performance.now();
+
+        const lm1 = results.multiHandLandmarks[0];
+        const index = lm1[8];
+
+        const x = index.x - 0.5;
+        const y = index.y - 0.5;
+        targetRotY = x * Math.PI;
+        targetRotX = y * Math.PI * 0.7;
+
+        targetParallaxX = x * 8.0;
+        targetParallaxY = -y * 5.0;
+
+        const palmSize = Math.hypot(lm1[5].x - lm1[17].x, lm1[5].y - lm1[17].y);
+        if (prevPalmSize === null) prevPalmSize = palmSize;
+        const delta = palmSize - prevPalmSize;
+        prevPalmSize = palmSize;
+        targetZoom -= delta * 220;
+        targetZoom = THREE.MathUtils.clamp(targetZoom, 35, 180);
+
+        const p = computePinch(lm1);
+        pinchTarget = Math.max(pinchTarget, p);
+
+        if (prevIndexX === null) { prevIndexX = index.x; prevIndexY = index.y; }
+        const vx = index.x - prevIndexX;
+        const vy = index.y - prevIndexY;
+        prevIndexX = index.x; prevIndexY = index.y;
+        const speed = Math.hypot(vx, vy);
+        energyTarget = THREE.MathUtils.clamp(speed * 18, 0, 1);
+
+        swirlTarget = isPeaceSign(lm1) ? 1 : 0;
+
+        const fistNow = isHandFist(lm1) || (twoHands && isHandFist(results.multiHandLandmarks[1]));
+        freezeTarget = fistNow ? 1 : 0;
+
+        if (fistNow && !lastFist) frozenTime = time;
+        if (!fistNow && lastFist) shockVel = 0.9;
+        lastFist = fistNow;
+
+        if (twoHands) {
+          const lm2 = results.multiHandLandmarks[1];
+          const w1 = lm1[0];
+          const w2 = lm2[0];
+          const d = Math.hypot(w1.x - w2.x, w1.y - w2.y);
+          const s = THREE.MathUtils.clamp((d - 0.10) / (0.35 - 0.10), 0, 1);
+          handSeparation = s;
+
+          const ix2 = lm2[8];
+          const ox = (ix2.x - 0.5) * 90;
+          const oy = -(ix2.y - 0.5) * 60;
+          secondHeartOffset.set(ox, oy, 0);
+          secondHeartAlpha = handSeparation;
+        } else {
+          handSeparation = 0;
+          secondHeartAlpha = 0;
+          secondHeartOffset.set(0, 0, 0);
+        }
+
+        const handFromBottom = index.y > 0.78;
+        const drawGesture = (p > 0.62) && handFromBottom && !fistNow;
+
+        if (drawGesture) {
+          const sx = index.x * window.innerWidth;
+          const sy = index.y * window.innerHeight;
+          const now = performance.now();
+          const world = screenToWorld(index.x, index.y, 0);
+          if (world) {
+            if (!drawing) {
+              drawing = true;
+              drawPoints2D = [{ x: sx, y: sy }];
+              drawPointsWorld = [world];
+              drawLastAdd = now;
+            } else {
+              const last2 = drawPoints2D[drawPoints2D.length - 1];
+              const dist2 = Math.hypot(sx - last2.x, sy - last2.y);
+              if (dist2 > 3.2 || (now - drawLastAdd) > 36) {
+                drawPoints2D.push({ x: sx, y: sy });
+                drawPointsWorld.push(world);
+                drawLastAdd = now;
+              }
+            }
+          }
+        } else {
+          if (drawing) {
+            const pts2 = simplifyPath(drawPoints2D, 2.0);
+            const label = classifyShape(pts2);
+            const ptsW = simplifyPath(drawPointsWorld.map(v => ({ x: v.x, y: v.y, z: v.z })), 0).map(p => new THREE.Vector3(p.x, p.y, p.z));
+
+            if (ptsW.length >= 8) {
+              const obj = createShapeObject(ptsW, label);
+              if (obj) obj.userData.lastUsed = performance.now() - 200;
+            }
+
+            drawing = false;
+            drawPoints2D = [];
+            drawPointsWorld = [];
+          }
+        }
+
+        if (fistNow && grabbed) breakShape(grabbed, 1.6 + handEnergy);
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        time += 0.02;
+
+        const now = performance.now();
+        const idle = (now - lastHandSeenMS) > IDLE_AFTER_MS;
+
+        parallaxX += (targetParallaxX - parallaxX) * 0.08;
+        parallaxY += (targetParallaxY - parallaxY) * 0.08;
+
+        if (idle) {
+          swirlTarget = 0.35;
+          pinchTarget *= 0.92;
+          energyTarget *= 0.92;
+          targetRotY += 0.0045;
+          targetRotX += Math.sin(time * 0.25) * 0.0008;
+        }
+
+        if (handActive || idle) {
+          camera.rotation.x += (targetRotX - camera.rotation.x) * 0.08;
+          camera.rotation.y += (targetRotY - camera.rotation.y) * 0.08;
+          camera.position.z += (targetZoom - camera.position.z) * 0.12;
+          camera.position.x += (parallaxX - camera.position.x) * 0.06;
+          camera.position.y += (parallaxY - camera.position.y) * 0.06;
+        }
+
+        if (liveThemeEnabled && handActive && prevIndexX !== null) {
+          updateLiveThemeBlend(prevIndexX);
+        } else {
+          dynamicPalette = themes[currentTheme].colors.map(c => c.clone());
+          dynamicBloom = { ...themes[currentTheme].bloom };
+        }
+
+        const bloomPass = scene.userData.bloomPass;
+        if (bloomPass) bloomPass.strength = dynamicBloom.strength + freezeAmount * 0.55 + handEnergy * 0.25 + pinch * 0.20;
+
+        pinchTarget *= 0.93;
+        energyTarget *= 0.92;
+
+        if (isAnimationEnabled) {
+          animateParticles(particlesA, false);
+          animateParticles(particlesB, true);
+        }
+
+        clear2D();
+        if (drawing) drawStroke2D(drawPoints2D, 0.95);
+
+        const handWorld = (handActive && prevIndexX !== null && prevIndexY !== null) ? screenToWorld(prevIndexX, prevIndexY, 0) : null;
+        const pinchNow = pinch > 0.62 && !drawing;
+        const fistNow = freezeAmount > 0.75;
+
+        hudOn(hud.rotate, handActive);
+        hudOn(hud.zoom, handActive && prevPalmSize !== null);
+        hudOn(hud.pinch, pinch > 0.25);
+        hudOn(hud.draw, drawing);
+        hudOn(hud.fist, freezeAmount > 0.2);
+        hudOn(hud.peace, swirlAmount > 0.2);
+        hudOn(hud.two, twoHands);
+        hudOn(hud.fade, shapes.length > 0);
+
+        updateShapes(16.6, handWorld, pinchNow, fistNow);
+        updateDebris(16.6);
+
+        composer.render();
+
+        if (debugEnabled) {
+          const dbg = document.getElementById('debug');
+          const lines = [];
+          lines.push(`handActive: ${handActive} hands: ${handCount} idle: ${idle}`);
+          lines.push(`pinch: ${pinch.toFixed(2)} energy: ${handEnergy.toFixed(2)} swirl: ${swirlAmount.toFixed(2)}`);
+          lines.push(`freeze: ${freezeAmount.toFixed(2)} shock: ${shock.toFixed(2)} drawing: ${drawing}`);
+          lines.push(`shapes: ${shapes.length} debris: ${debris.length} grabbed: ${!!grabbed}`);
+          dbg.textContent = lines.join('\n');
+        }
+      }
+    </script>
+  </body>
+</html>
